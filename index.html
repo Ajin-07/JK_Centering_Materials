@@ -1631,16 +1631,23 @@ function tbl(Es,heads){var by={};Es.forEach(function(e){(by[e.t]=by[e.t]||[]).pu
  if((by[0]||[]).length)one(0,++n);
  return '<table class="b2tb"><tr>'+th('Material type','மெட்டீரியல் வகை')+heads.map(function(h,i){return i===0?th(h[0],h[1]):th(h[0],h[1],h[2])}).join('')+'</tr>'+rows+'</table>'}
 /* ---------- bottom ---------- */
-function pcsNote(pcs){if(!pcs.length)return '';
+function pcsNote(pcs,r,k){if(!pcs.length)return '';
+ /* r,k given = return bill: Taken / Returned now / Pending per piece size */
+ var R=r!=null&&k!=null,rt=R?rets(r)[k]:null;
  var kinds=[[0,'காலம் பாக்ஸ் (தட்டி கணக்கு)','Column Box (piece count)'],[1,'வட்டக் காலம் பாக்ஸ் (தட்டி கணக்கு)','Column (Round) Box (piece count)']],h='';
+ var hd=function(t,e){return on()?'<b class="b2t">'+t+'</b><small>'+e+'</small>':'<b>'+e+'</b>'};
  kinds.forEach(function(K){
   var P=[],seen={};pcs.forEach(function(i){var p=mat(i.m).pof,pm=mat(p);if(!!pm.rd!==!!K[0])return;if(!seen[p]){seen[p]={m:pm,L:[]};P.push(seen[p])}seen[p].L.push(i)});
   if(!P.length)return;
   h+='<div class="b2pc">'+(on()?'<b class="b2t">'+K[1]+'</b> ':'')+'<span class="b2e">'+(on()?K[2]:'<b>'+K[2]+'</b>')+'</span>';
-  P.forEach(function(g){var nm=g.m.name,tn=on()?(ta(nm)||''):'',tot=0;
-   h+='<table class="b2pt"><tr><th>'+(tn?'<b class="b2t">'+E(tn)+': பீஸ் அளவு</b><small>'+E(nm)+': piece size</small>':'<b>'+E(nm)+': piece size</b>')+'</th><th class="r">'+(on()?'<b class="b2t">பீஸ்கள்</b><small>Pieces</small>':'<b>Pieces</b>')+'</th></tr>';
-   g.L.forEach(function(i){tot+=+i.q||0;var sz_=sz(i.m),t=on()?(ta(sz_)||sz_):sz_;h+='<tr><td>'+E(t)+'</td><td class="r">'+i.q+'</td></tr>'});
-   h+='<tr class="tt"><td>'+(on()?'<b class="b2t">மொத்த பீஸ்கள்</b><small>Total pieces</small>':'<b>Total pieces</b>')+'</td><td class="r"><b>'+tot+'</b></td></tr></table>'});
+  P.forEach(function(g){var nm=g.m.name,tn=on()?(ta(nm)||''):'',tot=0,tn2=0,tb=0;
+   var title=tn?'<b class="b2t">'+E(tn)+'</b><small>'+E(nm)+'</small>':'<b>'+E(nm)+'</b>';
+   h+='<table class="b2pt"><tr><th>'+title+'</th>'+(R?'<th class="r">'+hd('எடுத்தது','Taken')+'</th><th class="r">'+hd('இப்போது ரிட்டன்','Returned now')+'</th><th class="r">'+hd('நிலுவை','Pending')+'</th>':'<th></th>')+'</tr>';
+   g.L.forEach(function(i){var sz_=sz(i.m),t=on()?(ta(sz_)||sz_):sz_;tot+=+i.q||0;
+    if(R){var n=retOnly(rt,i.m),mc=missCnt(rt,i.m),b=Math.max(0,i.q-retdQ(r,i.m,k+1));tn2+=n;tb+=b;
+     h+='<tr><td>'+E(t)+(mc?' <small style="color:#a3194d">('+(on()?'காணவில்லை ':'missing ')+mc+')</small>':'')+'</td><td class="r">'+i.q+'</td><td class="r">'+n+'</td><td class="r">'+b+'</td></tr>'}
+    else h+='<tr><td>'+E(t)+'</td><td class="r">'+i.q+'</td></tr>'});
+   h+='<tr class="tt"><td>'+hd('மொத்தம்','Total')+'</td><td class="r"><b>'+tot+'</b></td>'+(R?'<td class="r"><b>'+tn2+'</b></td><td class="r"><b>'+tb+'</b></td>':'')+'</tr></table>'});
   h+='</div>'});
  return h}
 function bottom(notes,sum,state,pre,recv){
@@ -1691,7 +1698,7 @@ window.retBody=function(r,g,k){
   for(var j=0;j<=k;j++)td+=retDelta(r,i,retCntR(r,i,j),j);td+=ovr(r,i,b,St.odb);
   var mc=i.cbill?0:missCnt(rt,i.m),ec=i.cbill?0:missQ_(r,i.m,k),nr=retCntR(r,i,k);
   Es.push({t:typeOfItem(i)||(i.sp?1:0),en:rawName(i)+mEn(mc,ec),ta:taName(i)?taName(i)+mTa(mc,ec):'',c:[String(i.q),String(e-ec),String(n-mc),String(b),i.sp||!(nr>0)?'–':perS(i,retDays(r,i,k)),i.sp?'No rent':inr(td)]})});
- pcs.forEach(function(i){var mc=missCnt(rt,i.m),ec=missQ_(r,i.m,k),e=retdQ(r,i.m,k),n=retCnt(rt,i.m),b=Math.max(0,i.q-retdQ(r,i.m,k+1));Es.push({t:typeOfItem(i)||2,en:pieceEn(i)+mEn(mc,ec),ta:pieceTa(i)?pieceTa(i)+mTa(mc,ec):'',c:[String(i.q),String(e-ec),String(n-mc),String(b),'–','No rent']})});
+ /* Column Box pieces are listed in Notes (தட்டி கணக்கு), like the rental bill */
  sold.forEach(function(i){Es.push({t:typeOfItem(i),en:rawName(i),ta:taName(i),c:[qtyTxt(i),'–','–','–','–',inr(lineBase(r,i))]})});
  if(r.sf)Es.push({t:1,en:'Scaffolding rent (by area)',ta:'சாரம் வாடகை (பரப்பளவு)',c:[sfArea(r)+' sq ft','–','–','–','–',inr(St.sfA+St.sfX)]});
  var pst=rt.pay?((+rt.pay.amt>=St.due-0.005?'PAID':'PART PAID')+' · '+dshow(rt.pay.date)):(St.due<=0.005?'NOTHING DUE':'UNPAID');
@@ -1726,7 +1733,7 @@ window.retBody=function(r,g,k){
  return '<div class="b2 ta-no"><div class="b2in">'+header('RETURN BILL','ரிட்டன் பில்')
   +fields(rbNo(r,k),['Return date · Time','திரும்பிய தேதி / நேரம்',dtshow(rt.date,rt.time)],['Rented period','வாடகை காலம்',per,extra],c,r,rt.vehicle,rt.recv,rt.dphone,rt.byUs)
   +tbl(Es,[['Materials','மெட்டீரியல்ஸ்'],['Taken','எடுத்தது',50],['Earlier Returned','முன்பு ரிட்டன்',64],['Now Returned','இப்போது ரிட்டன்',64],['Pending','நிலுவை',56],['Days','நாட்கள்',50],['Rent to date','வாடகை',78]])
-  +bottom(rt.notes,rows,stateOf(pst),mNote(r,k,rt)+pNote(rt),rt.recv)+'</div></div>'};
+  +bottom(rt.notes,rows,stateOf(pst),pcsNote(pcs,r,k)+mNote(r,k,rt)+pNote(rt),rt.recv)+'</div></div>'};
 /* ---------- missing materials helpers + bill ---------- */
 function missQ_(r,m,k){var a=0,L=rets(r);for(var j=0;j<k;j++)a+=missCnt(L[j],m);return a}
 function mEn(mc,ec){return (mc>0?' – missing now '+mc:'')+(ec>0?' – missing earlier '+ec:'')}
