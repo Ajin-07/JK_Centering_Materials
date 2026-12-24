@@ -1819,7 +1819,7 @@ function build(b){var e=[],w=(Array.isArray(b.check)?b.check:[]).map(String),ite
   if(!m){e.push('Material not found in Warehouse stock: '+(i.name||i.m));return}
   if(!q){e.push('Count is missing for '+m.name+'.');return}
   var o={m:m.id,q:q,basis:BASISL[i.basis]?i.basis:'piece',per:i.per==='month'?'month':'day',rate:N(i.rate),size:N(i.size)||1};
-  if(i.dr!=null&&i.dr!==''&&+i.dr>=0)o.dr=+i.dr;if(i.sold)o.sold=1;if(N(i.days))o.days=N(i.days);items.push(o)});
+  if(i.dr!=null&&i.dr!==''&&+i.dr>=0)o.dr=+i.dr;if(i.sold)o.sold=1;if(m.sf&&b.sf&&!o.sold){o.sp=1;o.rate=0;o.per='day'}if(N(i.days))o.days=N(i.days);items.push(o)});
  (b.boxes||[]).forEach(function(x){var B=S.materials.find(function(z){return z.id===x.p&&z.cb}),c={},bad=0;
   if(!B){e.push('Column Box not found in Warehouse stock: '+(x.name||x.p));return}
   Object.keys(x.pieces||{}).forEach(function(id){var m=S.materials.find(function(z){return z.id===id&&z.pof===B.id}),q=Math.floor(N(x.pieces[id]));if(!m||!q){bad=1;return}c[id]=q});
@@ -1832,13 +1832,16 @@ function build(b){var e=[],w=(Array.isArray(b.check)?b.check:[]).map(String),ite
   if(bl[k])bl[k].q+=n;else{bl[k]={m:B.id,q:n,cbill:1,basis:'box',per:per,rate:N(x.rate),size:1};if(dr!=null)bl[k].dr=dr}});
  Object.keys(pc).forEach(function(id){items.push({m:id,q:pc[id],pc:1,basis:'piece',per:'day',rate:0,size:1})});
  Object.keys(bl).forEach(function(k){items.push(bl[k])});
+ if(b.sf&&!(N(b.sf.h)&&N(b.sf.b)))e.push('Scaffolding height and breadth are missing.');
  if(!items.length&&!e.length)e.push('No materials in this bill.');
  var R=(b.returns||[]).slice().sort(function(x,y){return String(x.date).localeCompare(String(y.date))}),lastR=R.length?R[R.length-1].date:'';
  R.forEach(function(x){if(!isD(x.date))e.push('A return date is not valid.');else if(x.date<b.date)e.push('A return date is before the bill date.');else if(x.date>T)e.push('A return date is in the future.')});
  if(e.length)return{no:no,e:e,w:w};
- var mon=items.some(function(i){return i.per==='month'}),due=isD(b.due)&&b.due>=b.date?b.due:(lastR||addD(b.date,mon?30:1)),A=b.adv||{},ac=N(A.cash),au=N(A.upi);
+ var mon=!!b.sf||items.some(function(i){return i.per==='month'}),due=isD(b.due)&&b.due>=b.date?b.due:(lastR||addD(b.date,mon?30:1)),A=b.adv||{},ac=N(A.cash),au=N(A.upi);
  var r={id:'',old:no,c:'',items:items,out:b.date,due:due,site:String(b.site||''),vehicle:String(b.vehicle||''),driver:'',recv:String(b.recv||''),dphone:String(b.dphone||''),byUs:!!N(b.fee)||!!b.byUs,fee:N(b.fee),labor:N(b.labor),oil:N(b.oil),slab:0,adv:ac+au,advC:ac,advU:au,disc:N(b.disc),notes:(b.notes?String(b.notes)+' · ':'')+'Old bill no. '+no,time:tm(b.time),returns:[],status:'out'};
  if(cbb.length)r.cbb=cbb;
+ if(b.sf){r.sf={h:N(b.sf.h),b:N(b.sf.b),rate:N(b.sf.rate)||20};if(b.sf.dr!=null&&b.sf.dr!==''&&+b.sf.dr>=0)r.sf.dr=+b.sf.dr}
+ if(!R.length&&Array.isArray(b.pays)&&b.pays.length){var pc0=0,pu0=0,pd=b.date;b.pays.forEach(function(p){pc0+=N(p.cash);pu0+=N(p.upi);if(isD(p.date)&&p.date>pd)pd=p.date});if(pc0+pu0)r.pay0={amt:pc0+pu0,cash:pc0,upi:pu0,date:pd,time:'12:00'}}
  var left={};items.forEach(function(i){if(!i.cbill&&!i.sold)left[i.m]=(left[i.m]||0)+i.q});
  R.forEach(function(x){var its=[];
   if(Array.isArray(x.items))x.items.forEach(function(i){var q=Math.floor(N(i.q));if(!q)return;if(!(q<=(left[i.m]||0))){e.push('More '+mat(i.m).name+' returned than taken.');return}left[i.m]-=q;its.push({m:i.m,q:q})});
@@ -1846,6 +1849,7 @@ function build(b){var e=[],w=(Array.isArray(b.check)?b.check:[]).map(String),ite
   var rt={id:'k'+uid(),date:x.date,time:tm(x.time),items:its,vehicle:String(x.vehicle||''),driver:'',recv:'',dphone:'',byUs:!!N(x.fee),fee:N(x.fee),labor:N(x.labor),oil:N(x.oil),slab:0,disc:N(x.disc),notes:String(x.notes||'')};
   var ps=(x.pays||[]).map(function(p,j){var c=N(p.cash),u=N(p.upi);return{id:'p'+uid()+j,amt:c+u,cash:c,upi:u,date:isD(p.date)?p.date:x.date,time:tm(p.time)}}).filter(function(p){return p.amt>0});
   if(ps.length){var s=function(k){return ps.reduce(function(a,p){return a+p[k]},0)},l=ps[ps.length-1];rt.pays=ps;rt.pay={amt:s('amt'),cash:s('cash'),upi:s('upi'),date:l.date,time:l.time,parts:ps.length}}
+  if(x.rf&&N(x.rf.cash)+N(x.rf.upi))rt.rf={amt:N(x.rf.cash)+N(x.rf.upi),cash:N(x.rf.cash),upi:N(x.rf.upi),date:isD(x.rf.date)?x.rf.date:x.date,time:tm(x.rf.time)};
   r.returns.push(rt)});
  if(e.length)return{no:no,e:e,w:w};
  setStatus(r);return{no:no,e:e,w:w,r:r}}
@@ -1856,7 +1860,7 @@ function checks(p,b){var r=p.r;if(!r)return;
  if(!p.cust)return;
  var same=S.rentals.find(function(x){return x.c===p.cust.id&&x.out===r.out&&x.items.some(function(i){return r.items.some(function(j){return j.m===i.m})})});
  if(same){p.off=1;p.w.push('Looks already entered as '+same.id+' (same customer, date and material).')}
- var got=[];if(r.adv)got.push([r.out,r.adv]);r.returns.forEach(function(x){(x.pays||[]).forEach(function(q){got.push([q.date,q.amt])})});
+ var got=[];if(r.adv)got.push([r.out,r.adv]);if(r.pay0)got.push([r.pay0.date,r.pay0.amt]);r.returns.forEach(function(x){(x.pays||[]).forEach(function(q){got.push([q.date,q.amt])})});
  (S.ledger||[]).forEach(function(l){if(l.kind==='received'&&low(l.cat)===low(p.cust.name)&&got.some(function(g){return g[0]===l.date&&g[1]===(+l.amount||0)}))p.w.push(inr(l.amount)+' on '+dshow(l.date)+' is already in Daily activities. Adding this bill would count it twice.')})}
 window.oldBillsFile=function(inp){var f=inp.files[0];if(!f)return;inp.value='';if(!isPriv())return;
  f.text().then(function(t){var o;try{o=JSON.parse(t)}catch(x){return msg('That file could not be read.')}
