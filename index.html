@@ -1800,7 +1800,20 @@ window.invFile=function(r,g,k,kid){
 </script>
 <script id="jk-oldbills">/* Import old paper bills: only ADDS rentals (and new customers). Never replaces or deletes anything. */
 (function(){
-var P=[],lastIds=[];
+var P=[],lastIds=[],NM=[],hook=0;
+/* materials that are new in the file: shown in the preview, kept only if a bill that uses them is added */
+function dropNew(keep){NM.forEach(function(n){if(!(keep&&keep[n.id]))S.materials=S.materials.filter(function(m){return m.id!==n.id})});NM=[]}
+function szk(v){return low(v).replace(/\.\.+/g,'.').replace(/\s*(அடி|ft|feet)\.?$/,'')}
+function addNew(o){if(!hook){hook=1;dlg.addEventListener('close',function(){if(NM.length)dropNew()})}dropNew();var al={},L=(Array.isArray(o.mats)?o.mats:[]).filter(function(x){return x&&/^[\w-]{1,60}$/.test(x.id)});
+ function put(x,n){S.materials.push(n);NM.push(n)}
+ L.filter(function(x){return !x.pof}).forEach(function(x){var nm=String(x.name||'').trim();if(!nm||S.materials.some(function(m){return m.id===x.id}))return;
+  var m=S.materials.find(function(z){return !z.pof&&!z.cb===!x.cb&&low(z.name)===low(nm)});if(m){al[x.id]=m.id;return}
+  var n={id:x.id,name:nm,unit:String(x.unit||(x.cb?'boxes':'pcs')),total:x.cb?0:N(x.total)};if(x.ta)n.ta=String(x.ta);if(x.sale)n.sale=1;if(x.sf)n.sf=1;if(x.cb)n.cb=1;if(x.cb&&x.rd)n.rd=1;put(x,n)});
+ L.filter(function(x){return x.pof}).forEach(function(x){var pid=al[x.pof]||x.pof,B=S.materials.find(function(z){return z.id===pid&&z.cb}),z=String(x.sz||'').trim();if(!B||!z||S.materials.some(function(m){return m.id===x.id}))return;
+  var m=S.materials.find(function(q){return q.pof===pid&&szk(q.sz)===szk(z)});if(m){al[x.id]=m.id;return}
+  put(x,{id:x.id,name:B.name+' piece – '+z,unit:'pcs',total:N(x.total),pof:pid,sz:z})});
+ var A=function(id){return al[id]||id};
+ o.bills.forEach(function(b){if(!b)return;(b.items||[]).forEach(function(i){i.m=A(i.m)});(b.boxes||[]).forEach(function(x){x.p=A(x.p);var c={};Object.keys(x.pieces||{}).forEach(function(k){c[A(k)]=(c[A(k)]||0)+N(x.pieces[k])});x.pieces=c});(b.returns||[]).forEach(function(r){if(Array.isArray(r.items))r.items.forEach(function(i){i.m=A(i.m)})})})}
 function N(v){v=+v;return isFinite(v)&&v>0?v:0}
 function isD(s){return /^\d{4}-\d\d-\d\d$/.test(s||'')&&fmt(new Date(s+'T00:00'))===s}
 function addD(s,n){var d=new Date(s+'T00:00');d.setDate(d.getDate()+n);return fmt(d)}
@@ -1865,9 +1878,9 @@ function checks(p,b){var r=p.r;if(!r)return;
 window.oldBillsFile=function(inp){var f=inp.files[0];if(!f)return;inp.value='';if(!isPriv())return;
  f.text().then(function(t){var o;try{o=JSON.parse(t)}catch(x){return msg('That file could not be read.')}
   if(!o||o.type!=='jk-old-bills'||!Array.isArray(o.bills))return msg(o&&Array.isArray(o.rentals)?'That is a full backup, not an old bills file. Nothing was changed.':'That is not an old bills file.');
-  var seen={};P=o.bills.map(function(b){b=b||{};var p=build(b);p.b=b;p.cust=findCust(b);p.name=p.cust?p.cust.name:String((b.customer||{}).name||'').trim();
+  addNew(o);var seen={};P=o.bills.map(function(b){b=b||{};var p=build(b);p.b=b;p.cust=findCust(b);p.name=p.cust?p.cust.name:String((b.customer||{}).name||'').trim();
    var d=S.rentals.find(function(x){return x.old&&x.old===p.no});if(d)p.dup='Already added as '+d.id;else if(seen[p.no])p.dup='This bill number is in the file twice';seen[p.no]=1;
-   checks(p,b);p.on=!!p.r&&!p.dup&&!p.off;return p});
+   if(p.r)p.r.items.forEach(function(i){var n=NM.find(function(m){return m.id===i.m});if(n)p.w.push('New material: '+n.name+'. It will be added to Warehouse stock, and you can edit it there.')});checks(p,b);p.on=!!p.r&&!p.dup&&!p.off;return p});
   show()}).catch(function(){msg('That file could not be read.')})};
 function show(){var rows=P.map(function(p,k){var r=p.r,ok=r&&!p.dup,known=S.customers.some(function(c){return low(c.name)===low(p.name)});
  return '<tr><td><input type="checkbox" style="width:auto" aria-label="Add bill '+esc(p.no)+'" '+(p.on?'checked':'')+' '+(ok?'':'disabled')+' onchange="oldBillsPick('+k+',this.checked)"></td><td><b>'+esc(p.no)+'</b></td>'
@@ -1881,13 +1894,19 @@ window.oldBillsPick=function(k,v){P[k].on=v;show()};
 window.oldBillsName=function(k,v){P[k].name=String(v||'').trim();show()};
 window.oldBillsAdd=function(){var L=P.filter(function(p){return p.on&&p.r&&!p.dup});if(!L.length||!isPriv())return;
  var bad=L.find(function(p){return !p.name});if(bad){$('#oberr').textContent='Enter the customer name for bill '+bad.no+'.';return}
- var nc=0;lastIds=[];
+ var nc=0,use={};lastIds=[];L.forEach(function(p){p.r.items.forEach(function(i){use[i.m]=1;var m=mat(i.m);if(m&&m.pof)use[m.pof]=1})});var made=NM.filter(function(n){return use[n.id]}).map(function(n){return n.name});dropNew(use);
  L.forEach(function(p){var c=S.customers.find(function(z){return low(z.name)===low(p.name)}),f=p.b.customer||{},same=low(f.name)===low(p.name);
   if(!c){c={id:'c'+uid(),name:p.name,phone:String(f.phone||''),address:String(f.address||'')};if(same&&f.ta)c.ta=String(f.ta);S.customers.push(c);nc++}
   p.r.c=c.id;p.r.id=nextRid();S.rentals.push(p.r);lastIds.push(p.r.id)});
- save();P=[];tab='rentals';filt='all';qL='';render();
- openDlg('<h2>Old bills added</h2><p>'+L.length+' bill'+(L.length===1?'':'s')+' added'+(nc?', with '+nc+' new customer'+(nc===1?'':'s'):'')+'. You can search them by the old bill number in Rentals.</p><div class="acts"><button class="btn ghost" onclick="oldBillsUndo()">Undo this import</button><button class="btn" onclick="dlg.close()">OK</button></div>')};
-window.oldBillsUndo=function(){var ids=lastIds;lastIds=[];S.rentals=S.rentals.filter(function(r){return ids.indexOf(r.id)<0});save();render();msg('The import was undone. Any new customers were kept.')};
+ var A=L.map(function(p){return p.r}),out=A.filter(function(r){return r.status==='out'}),back=A.filter(function(r){return rets(r).length}),sold=A.filter(soldOnly),days={};
+ A.forEach(function(r){days[r.out]=1;if(r.pay0)days[r.pay0.date]=1;rets(r).forEach(function(x){days[x.date]=1;rtPays(x).forEach(function(q){days[q.date]=1});if(x.rf)days[x.rf.date]=1})});
+ save();P=[];filt='active';qL=qR='';tab=out.length||!back.length?'rentals':'returns';render();
+ var li=function(n,t,k,v){return n?'<li style="margin:8px 0">'+t+' <button class="btn ghost sm" onclick="oldBillsGo(\''+k+'\')">'+v+'</button></li>':''};
+ openDlg('<h2>Old bills added</h2><p>'+L.length+' bill'+(L.length===1?'':'s')+' added'+(nc?', with '+nc+' new customer'+(nc===1?'':'s'):'')+'. You can search them by the old bill number.</p><ul style="padding-left:20px">'
+ +li(out.length,out.length+' with materials still outside:','rentals','Open Rentals')+li(back.length,back.length+' with returned materials:','returns','Open Return Bill')+li(sold.length,sold.length+' sale only:','bills','Open Active / Closed bills')+li(made.length,'New in Warehouse stock: '+esc(made.join(', ')),'stock','Open Warehouse stock')+'</ul>'
+ +'<p><b>Daily activities</b> are filled in on the dates of the old bills:</p><div style="display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto">'+Object.keys(days).sort().map(function(d){return '<button class="btn ghost sm" onclick="oldBillsGo(\'daily\',\''+d+'\')">'+dshow(d)+'</button>'}).join('')+'</div><div class="acts"><button class="btn ghost" onclick="oldBillsUndo()">Undo this import</button><button class="btn" onclick="dlg.close()">OK</button></div>')};
+window.oldBillsGo=function(t,d){dlg.close();tab=t;if(t==='rentals')filt='active';if(t==='bills')billV='all';if(d&&/^\d{4}-\d\d-\d\d$/.test(d)){dayD=d;monD=d.slice(0,7)}render()};
+window.oldBillsUndo=function(){var ids=lastIds;lastIds=[];S.rentals=S.rentals.filter(function(r){return ids.indexOf(r.id)<0});save();render();msg('The import was undone. Any new customers and materials were kept.')};
 })();
 </script>
 <script id="ta-cloud">/* JK cloud backup: saves the whole data set to a private GitHub repository a few seconds after every change. */
